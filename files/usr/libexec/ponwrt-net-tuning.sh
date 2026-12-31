@@ -24,7 +24,7 @@ tune_netdev() {
     [ -n "$dev" ] && [ -d "/sys/class/net/$dev" ] || return 0
 
     case "$dev" in
-        eth0|pon0|lan1|lan2|lan3|lan4|phy0-ap0|pppoe-wan|dae0|pon0.*|br-iptv|tailscale0|br-lan)
+        eth0|pon0|lan1|lan2|lan3|lan4|phy0-ap0|pppoe-wan|pon0.*|br-lan)
             # 其余接口保持关闭软件 RPS，避免跨核分发破坏 NPU/WED/PPE 缓存亲和性
             for q in /sys/class/net/"$dev"/queues/rx-*; do
                 [ -f "$q/rps_cpus" ] && echo "0" > "$q/rps_cpus" 2>/dev/null || true
@@ -57,7 +57,7 @@ tune_netdev() {
             tune_wlan_brport "$dev"
             ;;
         br-lan)
-            # 禁用家用内网桥 IGMP/MLD Snooping 与 Querier（IPTV 已独立隔离在 br-iptv），确保 mDNS (224.0.0.251/ff02::fb) 全端口直通
+            # 禁用家用内网桥 IGMP/MLD Snooping 与 Querier，确保 mDNS (224.0.0.251/ff02::fb) 全端口直通
             echo 0x4000 > /sys/devices/virtual/net/br-lan/bridge/group_fwd_mask 2>/dev/null || true
             echo 0 > /sys/devices/virtual/net/br-lan/bridge/multicast_snooping 2>/dev/null || true
             echo 0 > /sys/devices/virtual/net/br-lan/bridge/multicast_querier 2>/dev/null || true
@@ -67,9 +67,6 @@ tune_netdev() {
             for wlan_port in /sys/devices/virtual/net/br-lan/brif/phy*-ap*; do
                 [ -d "$wlan_port" ] && tune_wlan_brport "$(basename "$wlan_port")"
             done
-            ;;
-        tailscale0)
-            ethtool -K tailscale0 rx-udp-gro-forwarding on rx-gro-list off 2>/dev/null || true
             ;;
     esac
 }
@@ -160,35 +157,11 @@ done
 for p in $(pgrep hostapd 2>/dev/null); do
     echo -500 > "/proc/$p/oom_score_adj" 2>/dev/null || true
 done
-# 先确保 cgroup v2 memory 控制器已沿 services 层级逐级激活（避免 S95done 早于 S99honk 执行时写 memory.* 报错）
+# Ensure cgroup v2 memory controller is enabled along services hierarchy
 if grep -qsw memory /sys/fs/cgroup/cgroup.controllers 2>/dev/null; then
     mkdir -p /sys/fs/cgroup/services
     for cg in /sys/fs/cgroup /sys/fs/cgroup/services; do
         echo +memory > "$cg/cgroup.subtree_control" 2>/dev/null || true
     done
-    if command -v tailscale >/dev/null 2>&1; then
-        mkdir -p /sys/fs/cgroup/services/tailscale
-        echo +memory > /sys/fs/cgroup/services/tailscale/cgroup.subtree_control 2>/dev/null || true
-    fi
-fi
-# 若 tailscaled 正在运行，取消低水位 memory.high 限流抖动，改用 96MiB 硬保险丝（常规占用由 GOMEMLIMIT=48MiB 温和控制）
-if pgrep -x tailscaled >/dev/null 2>&1; then
-    if [ -d /sys/fs/cgroup/services/tailscale ]; then
-        echo max > /sys/fs/cgroup/services/tailscale/memory.high 2>/dev/null || true
-        echo 100663296 > /sys/fs/cgroup/services/tailscale/memory.max 2>/dev/null || true
-        if [ -d /sys/fs/cgroup/services/tailscale/instance1 ]; then
-            echo max > /sys/fs/cgroup/services/tailscale/instance1/memory.high 2>/dev/null || true
-            echo 100663296 > /sys/fs/cgroup/services/tailscale/instance1/memory.max 2>/dev/null || true
-        fi
-    fi
-    tailscale set --accept-routes=false 2>/dev/null || true
-fi
-if [ -d /sys/fs/cgroup/services/honk ]; then
-    echo max > /sys/fs/cgroup/services/honk/memory.high 2>/dev/null || true
-    echo 301989888 > /sys/fs/cgroup/services/honk/memory.max 2>/dev/null || true
-    if [ -d /sys/fs/cgroup/services/honk/honk ]; then
-        echo max > /sys/fs/cgroup/services/honk/honk/memory.high 2>/dev/null || true
-        echo 301989888 > /sys/fs/cgroup/services/honk/honk/memory.max 2>/dev/null || true
-    fi
 fi
 exit 0
