@@ -61,7 +61,7 @@ jobs:
         id: cache-meta
         run: |
           echo "prefix=${BUILD_CACHE_PREFIX}" >> "$GITHUB_OUTPUT"
-          echo "key=${BUILD_CACHE_PREFIX}-${{ github.sha }}-${{ hashFiles('configs/*.config', 'feeds.conf.default') }}" >> "$GITHUB_OUTPUT"
+          echo "key=${BUILD_CACHE_PREFIX}-${{ hashFiles('configs/*.config', 'feeds.conf.default', 'files/**') }}" >> "$GITHUB_OUTPUT"
 
       - name: Free build space
         run: |
