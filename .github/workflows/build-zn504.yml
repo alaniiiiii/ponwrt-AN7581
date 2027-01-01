@@ -153,7 +153,7 @@ jobs:
           make -j"$(nproc)" || make -j1 V=s
 
       - name: Save Build Cache
-        if: success() && (github.event.inputs.cache_mode || '使用缓存') != '不使用缓存' && steps.cache-restore.outputs.cache-hit != 'true'
+        if: always() && (github.event.inputs.cache_mode || '使用缓存') != '不使用缓存' && steps.cache-restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
