@@ -116,6 +116,8 @@ jobs:
             .ccache
             staging_dir/host*
             staging_dir/tool*
+            staging_dir/target*
+            build_dir/target*
           key: ${{ steps.cache-meta.outputs.key }}
           restore-keys: |
             ${{ env.BUILD_CACHE_PREFIX }}-
@@ -175,6 +177,8 @@ jobs:
             .ccache
             staging_dir/host*
             staging_dir/tool*
+            staging_dir/target*
+            build_dir/target*
           key: ${{ steps.cache-meta.outputs.key }}
 
       - name: Show compiler cache statistics
